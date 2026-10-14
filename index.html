@@ -313,14 +313,20 @@
          starts them, and only when the rule says so. With no script loaded
          nothing can be sent, whatever is waiting in a queue above.
 
-           Contentsquare      the real site only.
-           Google Analytics   the real site only, and never for us:
+           Both tools         the real site only, and never for us:
                                 - the team's screens, /admin and /team;
                                 - the installed admin app, which App.tsx moves
                                   to /admin just after it opens, wherever it
                                   was installed from;
                                 - a plan preview opened from the admin panel
                                   (AdminPanel adds staff=1 to that link).
+
+         Contentsquare joined Google in that second rule on 2026-10-15 (owner's
+         decision). Its recordings keep pictures, and Growth ▸ Ads now shows
+         competitors' reels read from the founder's Mac, which must never be
+         copied anywhere (docs/META-ADS-HANDOFF.md §25.6). A recording of /admin
+         only ever showed us, never a guest, so nothing of use was lost, and the
+         customer screens in People stopped being recorded too.
 
          Decided once, when the page loads. Every way into /admin and /team is
          a full page load, so a guest's visit never becomes a team one midway.
@@ -348,7 +354,6 @@
 
         var host = location.hostname;
         if (host !== 'chaptera.in' && host !== 'www.chaptera.in') return;
-        start('https://t.contentsquare.net/uxa/02bde574cbdd5.js');
 
         // If any of these checks cannot run, the visit is counted: a guest
         // missed is worse than one of us counted.
@@ -367,6 +372,7 @@
           try { sessionStorage.setItem('ca_team_tab', '1'); } catch (e) {}
           return;
         }
+        start('https://t.contentsquare.net/uxa/02bde574cbdd5.js');
         start('https://www.googletagmanager.com/gtag/js?id=G-3MLZ9S6M2S');
       })();
     </script>

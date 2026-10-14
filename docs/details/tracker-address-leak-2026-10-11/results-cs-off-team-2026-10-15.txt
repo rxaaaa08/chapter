@@ -1,0 +1,19 @@
+CONTENTSQUARE OFF THE TEAM'S SCREENS: sealed test of the build that adds it (index.html, last script of the tool block), 2026-10-15, about 2am IST
+Build of the working tree on top of commit 84b3915 (uncommitted at the time), served to a sealed browser as chaptera.in. All values made up.
+clean·N = N requests, none carrying a made-up personal value. — = the tool sent nothing. 'recording' = Contentsquare session recording (none = none ran).
+
+HOW TO READ IT
+ Rows A, B, I are guests on the real site: Google (GA) and Contentsquare (CS) must both SEND, and be clean. They do.
+ Rows P1 to P5 are us: GA AND CS must both show a dash in all five. They do (before this change CS sent in P3-P5: see results-who-gets-counted-2026-10-12.txt).
+ Sentry sending in P2-P5 is the proof the app actually ran in those rows, so the dashes are the rule and not a dead page.
+ P5 still shows Meta: the pixel on a staff preview was left as is by the owner on 2026-10-13 (§13).
+ Rows not re-run this time: C-H, J-N, G1, G2. Nothing they test changed (the address cleaner and both queues are untouched).
+
+A booking-message link /invite?phone&name&wa, slow app                         | GA clean·4          CS clean·12               Meta clean·2        Sentry clean·1              Vercel —                recording none      other —
+B chat-reply link /lifestyle?utm&wa                                            | GA clean·5          CS clean·9                Meta clean·2        Sentry clean·1              Vercel —                recording none      other —
+I ordinary reel visitor /lifestyle?utm_source=sp_auto_dm&fbclid                | GA clean·4          CS clean·19               Meta clean·2        Sentry clean·1              Vercel —                recording clean·10  other —
+P1 must be silent: the local dev server (needs `npm run dev` on :5175) - GA an | GA —                CS —                      Meta —              Sentry —                    Vercel —                recording none      other clean·76
+P2 must be silent: a preview address - GA and CS both a dash                   | GA —                CS —                      Meta —              Sentry clean·1              Vercel —                recording none      other —
+P3 must be silent: the team's screen /admin - GA and CS both a dash            | GA —                CS —                      Meta —              Sentry clean·1              Vercel —                recording none      other —
+P4 must be silent: /team - GA and CS both a dash                               | GA —                CS —                      Meta —              Sentry clean·1              Vercel —                recording none      other —
+P5 must be silent: a staff plan preview (staff=1) - GA and CS both a dash      | GA —                CS —                      Meta clean·3        Sentry clean·1              Vercel clean·1          recording none      other —
