@@ -16,6 +16,7 @@ import { trackEvent, noteStep, supabase, fetchEventCounts, fetchEventDateCounts,
 import { isInAppBrowser, ensureDistinctUrl } from './inAppBrowser';
 import { doubtWhatsAppUrl, BUSINESS_WHATSAPP_E164, BUSINESS_WHATSAPP_DISPLAY } from './whatsappLinks';
 import { captureMetaIds, setPixelUserData, trackPurchaseOnce } from './metaPixel';
+import { reportPurchaseToGoogleOnce } from './googleAnalytics';
 import { captureAttribution } from './attribution';
 import { pageNameForPath, setCurrentPage } from './visitContext';
 import { captureAffiliateRef, normalizeHandle } from './affiliate';
@@ -4629,6 +4630,22 @@ function PayUReturnScreen({ status, txnid, onDone, isOpen = false }: { status: '
       content_ids: payment.event_slug ? [payment.event_slug] : undefined,
       content_type: 'product',
     });
+
+    // The same sale, told to Google Analytics, after the same checks as above:
+    // one booking is one purchase in both tools, with the same value. Test
+    // numbers (90000000xx) are held back here because the Meta path does that
+    // inside metaPixel.ts, where this call cannot see it. Only the transaction
+    // id, the value and the plan are passed: no number, no name.
+    const payerDigits = String(payment.phone ?? '').replace(/\D/g, '').slice(-10);
+    if (!payerDigits.startsWith('90000000')) {
+      reportPurchaseToGoogleOnce(id, {
+        value: payment.reported_value != null
+          ? Number(payment.reported_value)
+          : (payment.amount != null ? Number(payment.amount) : undefined),
+        event_slug: payment.event_slug,
+        event_title: payment.event_title,
+      });
+    }
   }, [view, txnid, payment]);
 
   // Payment is still being confirmed (e.g. a slow UPI collect). We deliberately

@@ -7,6 +7,7 @@ import { motion, AnimatePresence } from 'motion/react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { supabase } from './supabase';
 import { getFbc, getFbp } from './metaPixel';
+import { reportBillOpenedToGoogle } from './googleAnalytics';
 // "?inline" carries this 3 KB logo inside the script itself, so the bill page
 // shows it with no request of its own. It replaced an early request for
 // /upi-logo.png that every page made, whether or not it led to a bill.
@@ -369,6 +370,13 @@ export function NativePaymentOverlay({
       p_event_slug: eventSlug,
       p_event_title: eventTitle,
     }).then(() => {});
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // The same moment, told to Google Analytics: plan and payment kind only,
+  // never the number or the name the effect above uses (src/googleAnalytics.ts).
+  useEffect(() => {
+    reportBillOpenedToGoogle({ event_id: eventSlug || undefined, event_title: eventTitle }, paymentType);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 

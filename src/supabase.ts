@@ -2,6 +2,7 @@
 import { createClient } from '@supabase/supabase-js';
 import { trackPixel, getFbp, getFbc } from './metaPixel';
 import { getCurrentPage, landingContext, type VisitorStorage } from './visitContext';
+import { reportStepToGoogle } from './googleAnalytics';
 // Imported for its VALUE at call time only — never read while this module is
 // evaluating. attribution -> affiliate -> supabase makes this a cycle, and it is
 // safe solely because of that: by the time trackEvent runs, every module in the
@@ -202,6 +203,18 @@ export async function trackEvent(
         cta_type: pixel.cta,
       },
       { custom: pixel.custom, eventID: meta.dedupId },
+    );
+  }
+  // And to Google Analytics, for the same reason not awaited. Google counts page
+  // views by itself, so that one step is left to it. Which of Google's names a
+  // step goes under follows from its Meta name above, so the two tools can
+  // never disagree about what "add to cart" means (src/googleAnalytics.ts).
+  if (event_type !== 'page_view') {
+    reportStepToGoogle(
+      event_type,
+      { event_id: meta.event_id, event_title: meta.event_title, category: meta.category },
+      pixel?.name,
+      pixel?.cta,
     );
   }
   // Instagram / Facebook in-app browsers used to be dropped here: the wall
