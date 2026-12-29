@@ -1074,6 +1074,13 @@ export default function App({ onClose }: { onClose?: () => void } = {}) {
   const [sendingOpenOtp, setSendingOpenOtp] = useState(false);
   const [verifyingOpenOtp, setVerifyingOpenOtp] = useState(false);
   const openOtpInputsRef = useRef<Array<HTMLInputElement | null>>([]);
+  // Spreads a whole code (pasted, or typed by the keyboard's code suggestion)
+  // across the six boxes. The last six digits win if a box already held one.
+  const fillOpenOtp = (digits: string) => {
+    const code = digits.slice(-6);
+    setOpenOtpDigits(Array.from({ length: 6 }, (_, itemIndex) => code[itemIndex] ?? ''));
+    openOtpInputsRef.current[Math.min(code.length, 5)]?.focus();
+  };
 
   useEffect(() => {
     if (openOtpEmailWaitSeconds <= 0) return;
@@ -3626,10 +3633,16 @@ export default function App({ onClose }: { onClose?: () => void } = {}) {
                                           type="text"
                                           inputMode="numeric"
                                           autoComplete={index === 0 ? 'one-time-code' : 'off'}
-                                          maxLength={1}
                                           disabled={verifyingOpenOtp || openOtpAttemptsExhausted}
                                           onChange={e => {
-                                            const nextDigit = e.target.value.replace(/\D/g, '').slice(-1);
+                                            // No maxLength on purpose: the iPhone keyboard's "From WhatsApp"
+                                            // suggestion types the whole code into ONE box, and a limit of 1
+                                            // kept only its first digit. It fires change, not paste.
+                                            const typed = e.target.value.replace(/\D/g, '');
+                                            if (typed.length > 2) { fillOpenOtp(typed); return; }
+                                            // Two digits = a new one typed into a filled box; keep the new one,
+                                            // whichever side of the old digit the cursor was on.
+                                            const nextDigit = typed.length === 2 && typed[1] === digit ? typed[0] : typed.slice(-1);
                                             setOpenOtpDigits(previous => previous.map((value, itemIndex) => itemIndex === index ? nextDigit : value));
                                             if (nextDigit && index < 5) openOtpInputsRef.current[index + 1]?.focus();
                                           }}
@@ -3640,8 +3653,7 @@ export default function App({ onClose }: { onClose?: () => void } = {}) {
                                             const pasted = e.clipboardData.getData('text').replace(/\D/g, '').slice(0, 6);
                                             if (!pasted) return;
                                             e.preventDefault();
-                                            setOpenOtpDigits(Array.from({ length: 6 }, (_, itemIndex) => pasted[itemIndex] ?? ''));
-                                            openOtpInputsRef.current[Math.min(pasted.length, 5)]?.focus();
+                                            fillOpenOtp(pasted);
                                           }}
                                           className="h-11 min-w-0 flex-1 rounded-xl border border-gray-200 bg-[#F2F2F7] text-center text-[19px] font-black text-gray-900 outline-none transition-colors focus:border-gray-500 focus:ring-2 focus:ring-gray-300/50 disabled:opacity-60"
                                           aria-label={`OTP digit ${index + 1}`}
