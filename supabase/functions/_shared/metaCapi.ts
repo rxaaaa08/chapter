@@ -356,7 +356,7 @@ async function postEventToMeta(opts: {
 }): Promise<boolean> {
   const tag = `${opts.eventName} ${opts.eventId}`;
   try {
-    const token = Deno.env.get('META_CAPI_ACCESS_TOKEN');
+    const token = Deno.env.get('META_CAPI_ACCESS_TOKEN')?.trim();
     if (!token) {
       // Deliberately loud. This used to return silently, which on 2026-08-20 made
       // a missing token indistinguishable from a slow Meta API for half an hour of
@@ -408,11 +408,17 @@ async function postEventToMeta(opts: {
     // what turns "did the match keys ship?" from a guess into a fact.
     const sentKeys = Object.keys(opts.userData).sort().join(',');
 
+    // The key travels in the Authorization header, trimmed, not in the address.
+    // On 2026-12-30 every send with `?access_token=` came back "Malformed access
+    // token" (190), while meta-signal-watchdog used the SAME key in the header
+    // minutes apart and Meta accepted it. Keep the two the same way, so its daily
+    // check really tests what this line does. It also keeps the key out of URLs,
+    // which end up in error texts and logs.
     const res = await fetch(
-      `https://graph.facebook.com/${API_VERSION}/${pixelId}/events?access_token=${encodeURIComponent(token)}`,
+      `https://graph.facebook.com/${API_VERSION}/${pixelId}/events`,
       {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
         body: JSON.stringify(payload),
         signal: AbortSignal.timeout(META_TIMEOUT_MS),
       },
