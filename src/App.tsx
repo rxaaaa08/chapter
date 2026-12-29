@@ -19,6 +19,7 @@ import { captureMetaIds, setPixelUserData, trackPurchaseOnce } from './metaPixel
 import { captureAttribution } from './attribution';
 import { pageNameForPath, setCurrentPage } from './visitContext';
 import { captureAffiliateRef, normalizeHandle } from './affiliate';
+import { plansUrlFrom } from './eventLink';
 import { TermsContent } from './TermsContent';
 import {
   POSTER_LAYER_SRC, GALCODE_POSTER_LAYER_SRC, INVITE_LAYER_SRC, type PosterLayerSrc,
@@ -5693,9 +5694,11 @@ export default function App() {
   const continueFromJoin = () => {
     if (typeof window === 'undefined') return;
     window.scrollTo({ top: 0, left: 0, behavior: 'auto' });
-    window.history.pushState({}, '', '/plans');
+    // A link about one event (/lifestyle?event=<slug>) goes on to that event's
+    // details; every other link goes to the plain /plans chat. See eventLink.ts.
+    window.history.pushState({}, '', plansUrlFrom(window.location.search));
     setRoutePath('/plans');
-    setRouteSearch('');
+    setRouteSearch(window.location.search);
   };
 
   useEffect(() => {

@@ -5,6 +5,7 @@ import { getAttribution } from './attribution';
 import { useVariant } from './experiments';
 import { setPixelUserData, getFbp, getFbc } from './metaPixel';
 import { isInAppBrowser, openExternalUrl, ensureDistinctUrl } from './inAppBrowser';
+import { linkedEventSlug, urlWithoutLinkedEvent } from './eventLink';
 import { formatEventTimeRange } from './eventTime';
 import { doubtWhatsAppUrl, businessWhatsAppUrl, BUSINESS_WHATSAPP_E164, BUSINESS_WHATSAPP_DISPLAY } from './whatsappLinks';
 import { whatsAppArrivalCode } from './whatsappClick';
@@ -792,6 +793,75 @@ export default function App({ onClose }: { onClose?: () => void } = {}) {
   // sheet can restore the chat to exactly that point. null = no pick to undo.
   const preSelectMessageCountRef = useRef<number | null>(null);
 
+  // ─── ARRIVED ON A LINK ABOUT ONE PLAN (/plans?event=<slug>, eventLink.ts) ───
+  // Read once at mount: the address changes as sheets open.
+  const [linkedSlug] = useState(() => (
+    typeof window === 'undefined' || window.location.pathname !== '/plans'
+      ? null
+      : linkedEventSlug(window.location.search)
+  ));
+  // This history entry has already shown the plan: a reload, or a browser-back
+  // from PayU's page. The plan opens again but must not count as a second
+  // "viewed this plan" (Meta's ViewContent). A fresh Enter has no such mark.
+  const [linkedPlanAlreadyCounted] = useState(() => (
+    typeof window !== 'undefined'
+      && !!(window.history.state?.chapteraLayer || window.history.state?.chapteraPlanCounted)
+  ));
+  const linkedRef = useRef<{
+    handled: boolean; detailsOpen: boolean; askCityFor: Event | null; cityAsked: boolean;
+    // How many entries this one sits above the details page it all started on.
+    // Kept in history.state too, so it survives a reload. See onPopState.
+    depth: number;
+  }>({ handled: false, detailsOpen: false, askCityFor: null, cityAsked: false, depth: 0 });
+  const mountedRef = useRef(true);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => { mountedRef.current = false; };
+  }, []);
+
+  // Runs once, the moment the live plans arrive and before the loading screen
+  // lifts, so the chat is never seen on the way.
+  const openLinkedPlan = (livePlans: Event[]) => {
+    if (!linkedSlug || linkedRef.current.handled) return;
+    // Pressed back while loading: the address belongs to another page by now.
+    if (!mountedRef.current || window.location.pathname !== '/plans') return;
+    linkedRef.current.handled = true;
+
+    // Only live plans are in the list, so an unknown, switched-off or community
+    // plan (which has no details page) lands on the ordinary chat.
+    const event = livePlans.find(e => e.id.toLowerCase() === linkedSlug);
+    if (!event || event.bookingFlow === 'whatsapp') {
+      window.history.replaceState(window.history.state, '', urlWithoutLinkedEvent());
+      return;
+    }
+
+    const cities = (event.cities ?? []).filter((c: string) => c !== 'Other');
+    if (cities.length > 1) {
+      // The price and the meeting point depend on the city, so a guess could
+      // show and charge the wrong one. The chat asks that one question, with
+      // the plan already picked (see the welcome effect).
+      linkedRef.current.askCityFor = event;
+      return;
+    }
+
+    linkedRef.current.detailsOpen = true;
+    // The entry that "Tap to Enter" made IS the details page. Naming it here,
+    // instead of letting the layer effect push a second one, is what makes back
+    // return to /lifestyle in one press rather than to a chat never seen.
+    historyLayerRef.current = 'event-details';
+    const depth = Number(window.history.state?.chapteraDepth) || 0;
+    linkedRef.current.depth = depth;
+    window.history.replaceState({ chapteraLayer: 'event-details', chapteraDepth: depth }, '', sheetUrl('event-details'));
+    const city = cities[0] ?? 'Other';
+    setSelectedCity(city);
+    setSelectedEvent(event);
+    setShowDetails(true);
+    setStep('EVENT_SELECTED');
+    if (!linkedPlanAlreadyCounted) {
+      trackEvent('event_selected', { city: city === 'Other' ? 'Other City' : city, category: event.category, event_id: event.id, event_title: event.title });
+    }
+  };
+
   // ─── DEBUG HUD (opt-in: /plans?dbg=1) ──────────────────────────────────────
   // Exists because the Instagram in-app browser on iOS is the one place the back
   // button does nothing, and it is the one browser none of our tooling can
@@ -839,7 +909,10 @@ export default function App({ onClose }: { onClose?: () => void } = {}) {
 
     fetchEvents().then((data) => {
       clearTimeout(slowTimeout);
-      if (data.length > 0) setEvents(data);
+      if (data.length > 0) {
+        setEvents(data);
+        openLinkedPlan(data);
+      }
       setEventsLoaded(true);
     });
     fetchChatMessages().then((data) => {
@@ -1505,7 +1578,10 @@ export default function App({ onClose }: { onClose?: () => void } = {}) {
     if (shouldPush) {
       // sheetUrl(), not window.location.href — an entry whose URL matches the
       // current one is invisible to Instagram's back chevron. See sheetUrl().
-      window.history.pushState({ chapteraLayer: nextLayer }, '', sheetPushUrl(nextLayer));
+      const state = linkedRef.current.detailsOpen
+        ? { chapteraLayer: nextLayer, chapteraDepth: ++linkedRef.current.depth }
+        : { chapteraLayer: nextLayer };
+      window.history.pushState(state, '', sheetPushUrl(nextLayer));
     } else {
       // Going shallower without a traversal (a sheet closed by its own X rather
       // than by back). No new entry, but the URL still has to follow the layer,
@@ -1518,6 +1594,23 @@ export default function App({ onClose }: { onClose?: () => void } = {}) {
   useEffect(() => {
     if (typeof window === 'undefined' || !isDetailsHistoryManaged) return;
     const onPopState = () => {
+      // Opened by a link about this one plan (openLinkedPlan): there is no chat
+      // underneath the details, so back from them means back to /lifestyle.
+      // Normally that is where this press has just landed, and App.tsx shows it.
+      // Still on /plans means entries were left over, by a step closed with a tap
+      // outside it or a page reloaded part-way through booking. Skip them all in
+      // one go, so it is still a single press. A press FORWARD changes nothing.
+      const linked = linkedRef.current;
+      if (linked.detailsOpen && window.location.pathname === '/plans') {
+        const from = linked.depth;
+        linked.depth = Number(window.history.state?.chapteraDepth) || 0;
+        if (activeHistoryLayer === 'event-details') {
+          if (linked.depth < from) window.history.go(-(linked.depth + 1));
+          return;
+        }
+      } else if (linked.detailsOpen && activeHistoryLayer === 'event-details') {
+        return;
+      }
       if (!activeHistoryLayer) return;
       handlingPopStateRef.current = true;
       // There used to be a trap here: back from the details sheet force-opened
@@ -1644,13 +1737,28 @@ export default function App({ onClose }: { onClose?: () => void } = {}) {
   // so users see: loading screen → chat appears → typing dots → first message
   useEffect(() => {
     if (!eventsLoaded || !msgsReady) return;
+    // A link opened the details directly. Greeting now would run behind them
+    // and could reset the chat under someone who has already pressed Book.
+    if (linkedRef.current.detailsOpen) return;
     simulateBotTyping(() => {
+      if (linkedRef.current.cityAsked) return;
+      const askCityFor = linkedRef.current.askCityFor;
       setMessages([{
-        id: Date.now().toString(),
+        id: `welcome-${Date.now()}`,
         sender: 'bot',
         text: fillMsg(msgs, 'welcome', {}, 'Welcome to chapter அ! 👋\nWhich plan are you looking to join?'),
         time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
       }]);
+      if (askCityFor) {
+        // The link named a plan with several cities: pick it for them, which
+        // brings up the city question. 1 = the greeting, so closing the details
+        // later trims back to the greeting and the plan list.
+        linkedRef.current.cityAsked = true;
+        preSelectMessageCountRef.current = 1;
+        window.history.replaceState({ ...window.history.state, chapteraPlanCounted: true }, '', window.location.href);
+        handleEventSelect(askCityFor, linkedPlanAlreadyCounted);
+        return;
+      }
       setStep('SELECT_EVENT');
     }, 1000);
   }, [eventsLoaded, msgsReady]);
@@ -1677,7 +1785,7 @@ export default function App({ onClose }: { onClose?: () => void } = {}) {
 
 
 
-  const handleEventSelect = (event: Event) => {
+  const handleEventSelect = (event: Event, alreadyCounted = false) => {
     // Community events short-circuit the whole flow: no user message, no
     // bot reply, no details page — just the WhatsApp community sheet.
     if (event.bookingFlow === 'whatsapp') {
@@ -1698,7 +1806,7 @@ export default function App({ onClose }: { onClose?: () => void } = {}) {
     }
     addUserMessage(event.oneLiner || event.title);
     setSelectedEvent(event);
-    trackEvent('event_selected', { city: formatCityLabel(selectedCity), category: selectedCategory || event.category, event_id: event.id, event_title: event.title });
+    if (!alreadyCounted) trackEvent('event_selected', { city: formatCityLabel(selectedCity), category: selectedCategory || event.category, event_id: event.id, event_title: event.title });
 
     // After the user picks a plan, ask which city they're joining from.
     // Options come from the event's own cities array (minus "Other") + own transport.
