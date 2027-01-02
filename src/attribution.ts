@@ -17,6 +17,7 @@
 // returns days later with no ad parameters in the URL is not credited to that
 // ad. We would rather under-credit paid than invent conversions for it.
 import { getAffiliateRef } from './affiliate';
+import { readKept, writeKept } from './visitMemory';
 
 const KEY = 'ca_attribution';
 
@@ -144,7 +145,7 @@ export function captureAttribution(): void {
       }
     } catch { /* unreadable previous value: treat as a new click */ }
 
-    sessionStorage.setItem(KEY, JSON.stringify(found));
+    writeKept('session', KEY, JSON.stringify(found));
   } catch {
     // storage/URL errors in restricted environments must never block the page
   }
@@ -160,7 +161,7 @@ export function captureAttribution(): void {
 export function getAttribution(): Attribution | null {
   if (typeof window === 'undefined') return null;
   try {
-    const raw = sessionStorage.getItem(KEY);
+    const raw = readKept('session', KEY);
     const base: Attribution = raw ? JSON.parse(raw) : {};
     const affiliate = getAffiliateRef();
     const merged: Attribution & { affiliate_code?: string } = { ...base };

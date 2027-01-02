@@ -1,5 +1,6 @@
 /// <reference types="vite/client" />
 import { createClient } from '@supabase/supabase-js';
+import { readKept, writeKept } from './visitMemory';
 import { trackPixel, getFbp, getFbc } from './metaPixel';
 import { getCurrentPage, landingContext, type VisitorStorage } from './visitContext';
 import { reportStepToGoogle } from './googleAnalytics';
@@ -55,10 +56,10 @@ let memorySessionId: string | null = null;
 export function getSessionId(): string {
   const key = 'ca_session_id';
   try {
-    let id = sessionStorage.getItem(key);
+    let id = readKept('session', key);
     if (!id) {
       id = newUuid();
-      sessionStorage.setItem(key, id);
+      writeKept('session', key, id);
     }
     return id;
   } catch {
@@ -97,10 +98,10 @@ export function getVisitorId(): string | null {
   if (typeof window === 'undefined') return null;
   const key = 'ca_visitor_id';
   try {
-    let id = localStorage.getItem(key);
+    let id = readKept('local', key);
     if (!id) {
       id = newUuid();
-      localStorage.setItem(key, id);
+      writeKept('local', key, id);
     }
     visitorStorage = 'local';
     return id;

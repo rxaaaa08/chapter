@@ -8,6 +8,7 @@
 // link). Attribution is stamped onto the application at the decisive moment:
 // application submit for invite events, the details-form step for open events.
 import { supabase, getSessionId } from './supabase';
+import { readKept, writeKept } from './visitMemory';
 
 const REF_KEY = 'ca_affiliate_ref';
 
@@ -38,7 +39,7 @@ export function captureAffiliateRef(): void {
     if (!handle) return;
 
     const prev = sessionStorage.getItem(REF_KEY);
-    sessionStorage.setItem(REF_KEY, handle);
+    writeKept('session', REF_KEY, handle);
 
     // Log a click only when the active handle changes this session — avoids
     // re-counting every route change / re-render under the same link.
@@ -64,7 +65,7 @@ export function captureAffiliateRef(): void {
 export function getAffiliateRef(): string | null {
   if (typeof window === 'undefined') return null;
   try {
-    return sessionStorage.getItem(REF_KEY) || null;
+    return readKept('session', REF_KEY) || null;
   } catch {
     return null;
   }

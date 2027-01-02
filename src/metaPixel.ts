@@ -19,6 +19,7 @@
 // allowed to lose data; it is not allowed to throw.
 
 import * as Sentry from '@sentry/react';
+import { readKept, writeKept } from './visitMemory';
 import { cleanTrackerUrl, isAddressClean, isCleanTrackerUrl } from './trackerUrl';
 
 // Events Manager → Datasets → "chaptera.in website" (created 2026-08-12).
@@ -554,10 +555,10 @@ const META_IDS_KEY = 'ca_meta_ids';
 function rememberFirst(field: 'fbp' | 'fbc', value: string | null): void {
   if (!value) return;
   try {
-    const store = JSON.parse(sessionStorage.getItem(META_IDS_KEY) || '{}');
+    const store = JSON.parse(readKept('session', META_IDS_KEY) || '{}');
     if (store[field]) return; // already captured earlier in the visit
     store[field] = value;
-    sessionStorage.setItem(META_IDS_KEY, JSON.stringify(store));
+    writeKept('session', META_IDS_KEY, JSON.stringify(store));
   } catch {
     // storage disabled — fall back to reading the cookie live
   }
@@ -565,7 +566,7 @@ function rememberFirst(field: 'fbp' | 'fbc', value: string | null): void {
 
 function recalled(field: 'fbp' | 'fbc'): string | null {
   try {
-    const v = JSON.parse(sessionStorage.getItem(META_IDS_KEY) || '{}')[field];
+    const v = JSON.parse(readKept('session', META_IDS_KEY) || '{}')[field];
     return typeof v === 'string' && v.length ? v : null;
   } catch {
     return null;
